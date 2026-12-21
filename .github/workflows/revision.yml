@@ -1,0 +1,196 @@
+name: Revision experiments and analysis
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/revision.yml']
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: revision-experiments
+  cancel-in-progress: false
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: raosahab1212/RW_IFRVFL
+          ref: a8208c51fd3f4ac45302d53582f0526abb30f3da
+          path: base
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: |
+          cp *.py base/
+          python -m pip install -r requirements.txt
+      - run: |
+          python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu 'torch==2.8.0+cpu' 'tabm==0.0.3'
+      - run: |
+          cd base
+          python test_edrvfl.py
+          python pipeline.py smoke
+  train:
+    needs: preflight
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119]
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: raosahab1212/RW_IFRVFL
+          ref: a8208c51fd3f4ac45302d53582f0526abb30f3da
+          path: base
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: |
+          cp *.py base/
+          python -m pip install -r requirements.txt
+      - run: |
+          python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu 'torch==2.8.0+cpu' 'tabm==0.0.3'
+      - run: cd base && python -u pipeline.py train ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fit-${{ matrix.shard }}
+          path: base/pieces/train-*.csv
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+  combine:
+    needs: train
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: raosahab1212/RW_IFRVFL
+          ref: a8208c51fd3f4ac45302d53582f0526abb30f3da
+          path: base
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: |
+          cp *.py base/
+          python -m pip install -r requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: fit-*
+          path: base/pieces
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: phase1-results
+          github-token: ${{ github.token }}
+          run-id: 50821677894
+          path: base/previous
+      - run: cd base && python pipeline.py combine
+      - uses: actions/upload-artifact@v4
+        with:
+          name: selected
+          path: base/selected/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+  stability:
+    needs: combine
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: raosahab1212/RW_IFRVFL
+          ref: a8208c51fd3f4ac45302d53582f0526abb30f3da
+          path: base
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: |
+          cp *.py base/
+          python -m pip install -r requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: selected
+          path: base/selected
+      - run: cd base && python -u pipeline.py stability ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seed-${{ matrix.shard }}
+          path: base/pieces/stability-*.csv
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+  report:
+    needs: stability
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: raosahab1212/RW_IFRVFL
+          ref: a8208c51fd3f4ac45302d53582f0526abb30f3da
+          path: base
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: |
+          cp *.py base/
+          python -m pip install -r requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: selected
+          path: base/selected
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: seed-*
+          path: base/pieces
+          merge-multiple: true
+      - run: cd base && python -u revision_report.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: revision-results
+          path: base/report/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
