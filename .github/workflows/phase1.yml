@@ -1,0 +1,83 @@
+name: Phase 1 experiments
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/phase1.yml']
+permissions:
+  contents: read
+concurrency:
+  group: phase1
+  cancel-in-progress: false
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: raosahab1212/RW_IFRVFL
+          ref: a8208c51fd3f4ac45302d53582f0526abb30f3da
+          path: base
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: |
+          python -m pip install -r requirements.txt
+          cp *.py base/
+          cd base
+          python test_edrvfl.py
+          python -u r3.py ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: folds-${{ matrix.shard }}
+          path: base/output/shard-*.csv
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+  verify:
+    needs: train
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: raosahab1212/RW_IFRVFL
+          ref: a8208c51fd3f4ac45302d53582f0526abb30f3da
+          path: base
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: folds-*
+          path: base/output
+          merge-multiple: true
+      - run: |
+          python -m pip install -r requirements.txt
+          cp *.py base/
+          cd base
+          python r3.py merge
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phase1-results
+          path: base/report/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 90
