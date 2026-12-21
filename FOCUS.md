@@ -1,0 +1,17 @@
+# Three methods on 14 benchmarks
+
+The workflow checks out the original protocol at a8208c51fd3f4ac45302d53582f0526abb30f3da and copies this repository's Python files over it. It uses every dataset in datasets.BENCHMARK in every condition. The separate halophilic case study is excluded. The earlier workflows are unchanged.
+
+## Methods
+
+* Refined-alpha-Ensemble-RWIFRVFL uses the previous ten-member ensemble, stratified subsampling of 80% of each class, 80% feature subspaces and reliability-weighted out-of-bag voting. Its updated trust grid includes 0, 0.5, every 0.05 from 0.55 to 0.90, and 1.
+* Consensus-Ensemble-RWIFRVFL uses exactly the same 30 alpha, width and penalty combinations as the refined ensemble. Within each training matrix, a shuffled five-way split supplies five independently randomized plain RVFL predictions per row, each trained without that row. These auxiliary voters use 64 hidden units and ridge penalty 0.1. They share a training split and are correlated. Each member can reverse its own negative-score targets only if at least 3, 4 or 5 of the five votes disagree with the observed label. The threshold is part of the 30 candidate tuples. A veto retains the observed label and the absolute signed weight. Neither test labels nor injected-flip indicators inform voting.
+* Weighted-edRWIFRVFL applies input-space absolute signed weights and corrected one-hot targets to each regularized readout of the Phase 1 edRVFL. It computes reliability once per fit, preserving the original hidden layers, probability averaging and the original 30 depth, width, activation and penalty tuples. Each tuple also has an alpha, neighbourhood size and spread value. This is a new variant. It differs from Shi et al.'s WedRVFL, which changes sample weights using previous-layer predictions.
+
+## Evaluation
+
+The ten stored outer folds, training-only preprocessing and corruption, seed 42 plus outer fold for noise, inner macro-F1 selection and 30-candidate budget follow evaluate.py. Selection is repeated separately for the clean condition, five label-noise rates and five Gaussian feature-noise scales (0.05, 0.10, 0.20, 0.30, 0.40). The original three-fold search on 5,000 stratified rows for larger training folds and five-fold search otherwise apply. Clean folds use four additional initializations with the selected settings held fixed. These measure initialization variability.
+
+The focus-14-results artifact contains all_folds.csv (4,620 primary results), clean_seed_folds.csv (2,100 rows including 420 already in the primary file), summary.csv (462 ten-fold groups), means.csv (33 equal-dataset means), stability.csv, corrections.csv, search.json and provenance.json. Model fit and prediction times are runner-specific.
+
+Correction counts refer to decisions on training appearances. Each ensemble member has its own in-bag rows and signed scores. A row can therefore contribute several times. The deep model makes one decision per training row, reused across layers. Class suffixes refer to the reference labels before corruption. Compare rates with their denominators, never treat member appearances as independent observations. Report undefined ratios as missing. Clean labels for diagnostics are used after fitting only. For paired comparisons with historical results, restrict analysis to exactly matching datasets and conditions. Historical noise results cover only five datasets. Keep their comparisons separate from the full 14-dataset comparison of these three methods.
